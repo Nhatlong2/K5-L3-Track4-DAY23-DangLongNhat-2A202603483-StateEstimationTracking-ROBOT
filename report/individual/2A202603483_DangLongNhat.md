@@ -2,7 +2,6 @@
 
 Đặng Long Nhật · MSSV `2A202603483` · Nhánh chính ROBOT
 
-Môi trường chạy là Python 3.12.16, NumPy 2.3.5 và SciPy 1.17.0 trên Linux x86-64. Các giá trị theo cấu hình là trung bình bốn seed của split và mật độ ghi trong từng bảng. Vì vậy các số đếm FP, FN và IDSW có thể có phần lẻ. Runner ghi thứ tự dự đoán và chạy trong [runs.csv](../../src/robot/results/runs.csv).
 
 ## 1. TODO
 
