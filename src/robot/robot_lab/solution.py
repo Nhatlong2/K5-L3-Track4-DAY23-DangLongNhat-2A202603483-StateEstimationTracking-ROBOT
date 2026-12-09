@@ -40,8 +40,14 @@ def kf_predict(x, P, dt, sigma_a):
         ``(x_pred, P_pred)``, mảng mới (không sửa ``x``, ``P`` đầu vào).
     """
     # >>> TODO 1
-    # Viết lời giải của bạn ở đây.
-    raise NotImplementedError("TODO 1")
+    n = len(x) // 2
+    identity = np.eye(n)
+    transition = np.eye(2 * n)
+    transition[:n, n:] = dt * identity
+    noise_map = np.vstack((0.5 * dt ** 2 * identity, dt * identity))
+    scaled_noise = noise_map * sigma_a
+    process_cov = scaled_noise @ scaled_noise.T
+    return transition @ x, transition @ P @ transition.T + process_cov
     # <<< TODO 1
 
 
@@ -58,8 +64,16 @@ def kf_update(x, P, z, R, H):
         ``(x_new, P_new, nis)``.
     """
     # >>> TODO 2
-    # Viết lời giải của bạn ở đây.
-    raise NotImplementedError("TODO 2")
+    innovation = z - H @ x
+    cross_cov = P @ H.T
+    innovation_cov = H @ cross_cov + R
+    # Use the same linear system for the gain and the NIS.
+    solved = np.linalg.solve(innovation_cov, np.column_stack((cross_cov.T, innovation)))
+    gain = solved[:, :-1].T
+    residual_map = np.eye(len(x)) - gain @ H
+    updated_cov = residual_map @ P @ residual_map.T + gain @ R @ gain.T
+    updated_cov = 0.5 * (updated_cov + updated_cov.T)
+    return x + gain @ innovation, updated_cov, float(innovation @ solved[:, -1])
     # <<< TODO 2
 
 
@@ -76,8 +90,10 @@ def iou_cost(track_boxes, det_boxes, min_iou=0.2):
         (T, D) cost.
     """
     # >>> TODO 3
-    # Viết lời giải của bạn ở đây.
-    raise NotImplementedError("TODO 3")
+    from day23_common.metrics import iou_matrix
+
+    overlap = iou_matrix(track_boxes, det_boxes)
+    return np.where(overlap >= min_iou, 1.0 - overlap, INF_COST)
     # <<< TODO 3
 
 
@@ -98,8 +114,30 @@ def associate(cost, method="hungarian", max_cost=INF_COST / 2):
     """
     from day23_common.assign import linear_sum_assignment
     # >>> TODO 4
-    # Viết lời giải của bạn ở đây.
-    raise NotImplementedError("TODO 4")
+    matrix = np.asarray(cost, dtype=float)
+    n_rows, n_cols = matrix.shape
+    valid = (matrix <= max_cost) & (matrix < INF_COST) & np.isfinite(matrix)
+    if method == "hungarian":
+        rows, cols = linear_sum_assignment(np.where(valid, matrix, INF_COST))
+        matches = [(int(row), int(col)) for row, col in zip(rows, cols) if valid[row, col]]
+    elif method == "greedy":
+        remaining = np.where(valid, matrix, np.inf)
+        matches = []
+        for _ in range(min(n_rows, n_cols)):
+            row, col = divmod(int(remaining.argmin()), n_cols)
+            if not np.isfinite(remaining[row, col]):
+                break
+            matches.append((row, col))
+            remaining[row, :] = np.inf
+            remaining[:, col] = np.inf
+        matches.sort()
+    else:
+        raise ValueError(f"Unknown association method: {method}")
+
+    matched_rows = {row for row, _ in matches}
+    matched_cols = {col for _, col in matches}
+    return (matches, [row for row in range(n_rows) if row not in matched_rows],
+            [col for col in range(n_cols) if col not in matched_cols])
     # <<< TODO 4
 
 
@@ -116,8 +154,16 @@ def lifecycle_step(track, matched, n_init=3, max_age=30):
       track "confirmed" bị xoá khi ``time_since_update > max_age``.
     """
     # >>> TODO 5
-    # Viết lời giải của bạn ở đây.
-    raise NotImplementedError("TODO 5")
+    if matched:
+        track["hits"] += 1
+        track["time_since_update"] = 0
+        if track["state"] == "tentative" and track["hits"] >= n_init:
+            track["state"] = "confirmed"
+    else:
+        track["time_since_update"] += 1
+        if track["state"] == "tentative" or track["time_since_update"] > max_age:
+            track["state"] = "deleted"
+    return track
     # <<< TODO 5
 
 
@@ -141,8 +187,20 @@ def two_stage_associate(cost_fn, track_idx, det_scores, high=0.6, low=0.1, metho
         trong list con); ``matches`` là list ``(track, det)``.
     """
     # >>> TODO 6
-    # Viết lời giải của bạn ở đây.
-    raise NotImplementedError("TODO 6")
+    scores = np.asarray(det_scores)
+    high_dets = np.flatnonzero(scores >= high).tolist()
+    low_dets = np.flatnonzero((scores >= low) & (scores < high)).tolist()
+
+    def match_stage(tracks, detections, gate):
+        if not tracks or not detections:
+            return [], tracks, detections
+        pairs, rows, cols = associate(cost_fn(tracks, detections), method, gate)
+        return ([(tracks[row], detections[col]) for row, col in pairs],
+                [tracks[row] for row in rows], [detections[col] for col in cols])
+
+    high_matches, remaining_tracks, unmatched_high = match_stage(list(track_idx), high_dets, max_cost_1)
+    low_matches, unmatched_tracks, _ = match_stage(remaining_tracks, low_dets, max_cost_2)
+    return high_matches + low_matches, unmatched_tracks, unmatched_high
     # <<< TODO 6
 
 
@@ -160,8 +218,11 @@ def fuse_appearance(iou_c, track_emb, det_emb, proximity=0.5, app_thresh=0.25):
         iou_c: (T, D) cost từ TODO 3. track_emb: (T, E). det_emb: (D, E).
     """
     # >>> TODO 7
-    # Viết lời giải của bạn ở đây.
-    raise NotImplementedError("TODO 7")
+    cosine = np.clip(track_emb @ det_emb.T, -1.0, 1.0)
+    appearance = 1.0 - cosine
+    rejected = (appearance > app_thresh) | (iou_c > proximity)
+    appearance = np.where(rejected, 1.0, appearance / 2.0)
+    return np.where(iou_c >= INF_COST, iou_c, np.minimum(iou_c, appearance))
     # <<< TODO 7
 
 
@@ -172,8 +233,16 @@ def ema_update(track_emb, det_emb, alpha=0.9):
     kể cả lần đầu. (Thuộc TODO 7.)
     """
     # >>> TODO 7b
-    # Viết lời giải của bạn ở đây.
-    raise NotImplementedError("TODO 7b")
+    observation = np.asarray(det_emb, dtype=float)
+    embedding = observation if track_emb is None else alpha * track_emb + (1.0 - alpha) * observation
+    norm = np.linalg.norm(embedding)
+    if norm == 0.0:
+        # Opposite vectors can cancel when equally weighted.
+        embedding = observation
+        norm = np.linalg.norm(embedding)
+        if norm == 0.0:
+            raise ValueError("Appearance embedding must be nonzero")
+    return embedding / norm
     # <<< TODO 7b
 
 
@@ -189,8 +258,11 @@ def cmc_warp(x, Hmat):
     hiệp phương sai theo phép biến đổi ảnh ước lượng từ feature; ở đây yaw lấy từ odometry.
     """
     # >>> TODO 8
-    # Viết lời giải của bạn ở đây.
-    raise NotImplementedError("TODO 8")
+    warped = np.array(x, dtype=float, copy=True)
+    pixel = Hmat @ np.array([warped[0], warped[1], 1.0])
+    if pixel[2] != 0.0:
+        warped[:2] = pixel[:2] / pixel[2]
+    return warped
     # <<< TODO 8
 
 
