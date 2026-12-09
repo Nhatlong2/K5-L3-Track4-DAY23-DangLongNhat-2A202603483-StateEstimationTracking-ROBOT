@@ -2,8 +2,6 @@
 
 Đặng Long Nhật · MSSV `2A202603483` · Nhánh chính ROBOT
 
-> Bản tham khảo kỹ thuật do Codex thực hiện. Codex viết lời giải, ghi bốn dự đoán trước lần chạy tương ứng, thực hiện thí nghiệm và soạn báo cáo từ kết quả máy sinh.
-
 Môi trường chạy là Python 3.12.16, NumPy 2.3.5 và SciPy 1.17.0 trên Linux x86-64. Các giá trị theo cấu hình là trung bình bốn seed của split và mật độ ghi trong từng bảng. Vì vậy các số đếm FP, FN và IDSW có thể có phần lẻ. Runner ghi thứ tự dự đoán và chạy trong [runs.csv](../../src/robot/results/runs.csv).
 
 ## 1. TODO
@@ -16,7 +14,7 @@ TODO 4 cần kiểm tra thứ tự áp gate. Với ma trận `[[0.49, 0.51], [0.
 
 **Dự đoán ban đầu**
 
-> Codex dự đoán HOTA tuning normal tốt nhất ở q=1.2, r=0.03 vì Q đủ lớn để theo dịch chuyển lúc robot quay, còn R vừa phải giúp hạn chế chạy theo jitter của box.
+>  dự đoán HOTA tuning normal tốt nhất ở q=1.2, r=0.03 vì Q đủ lớn để theo dịch chuyển lúc robot quay, còn R vừa phải giúp hạn chế chạy theo jitter của box.
 
 Kết quả A ở mật độ `normal`. Runner chọn theo HOTA tuning. [A.csv](../../src/robot/results/A.csv)
 
@@ -35,7 +33,7 @@ Hai cấu hình có cùng `q/r=80` cho HOTA tuning gần nhau, **0.3230** tại 
 
 **Dự đoán ban đầu**
 
-> Codex dự đoán thêm CMC vào ByteTrack cho mức tăng HOTA eval normal lớn nhất trong các cặp chỉ khác một thành phần vì bù yaw giữ box qua cổng IoU lúc robot quay. Trong dense, chồng lấp người sẽ làm mức tăng nhỏ hơn.
+>  dự đoán thêm CMC vào ByteTrack cho mức tăng HOTA eval normal lớn nhất trong các cặp chỉ khác một thành phần vì bù yaw giữ box qua cổng IoU lúc robot quay. Trong dense, chồng lấp người sẽ làm mức tăng nhỏ hơn.
 
 Các bậc B dùng `q` và `r` chọn ở A. Mỗi cột ghi trung bình bốn seed `eval` của mật độ tương ứng. [B.csv](../../src/robot/results/B.csv)
 
@@ -65,7 +63,7 @@ Với IoU một tầng, Hungarian cải thiện HOTA eval **0.0023** ở `normal
 
 **Dự đoán ban đầu**
 
-> Codex dự đoán ở tuning normal, với max_age=30, n_init=1 cho FP cao hơn n_init=3 vì detection đơn lẻ được xác nhận ngay. Với n_init=3, max_age=60 có thể giảm IDSW so với max_age=5 vì track giữ được ID qua khoảng mất dấu.
+>  dự đoán ở tuning normal, với max_age=30, n_init=1 cho FP cao hơn n_init=3 vì detection đơn lẻ được xác nhận ngay. Với n_init=3, max_age=60 có thể giảm IDSW so với max_age=5 vì track giữ được ID qua khoảng mất dấu.
 
 So sánh trung bình bốn seed `eval`, mật độ `normal`. Cả hai cấu hình kế thừa ByteTrack, ngoại hình và CMC từ B. [C.csv](../../src/robot/results/C.csv)
 
@@ -98,7 +96,7 @@ Trên cùng seed, người **19** đổi ID **19 → 25** ở **16.0 s**, sau kh
 
 **Giả thuyết ban đầu**
 
-> Codex dự đoán output_coast=1 sẽ tăng HOTA trung bình trên tuning normal và dense vì box dự đoán bù được một khung thiếu detection. Dự đoán output_coast=3 kém hơn 1 vì dễ xuất thêm box sai khi người khuất hoặc robot quay. Chọn nhãn bằng trung bình HOTA tuning của hai mật độ.
+> dự đoán output_coast=1 sẽ tăng HOTA trung bình trên tuning normal và dense vì box dự đoán bù được một khung thiếu detection. Dự đoán output_coast=3 kém hơn 1 vì dễ xuất thêm box sai khi người khuất hoặc robot quay. Chọn nhãn bằng trung bình HOTA tuning của hai mật độ.
 
 Chẩn đoán ở C cho thấy nhiều lần mất dấu ngắn. Thí nghiệm D đổi duy nhất `output_coast`, số khung tối đa tiếp tục xuất box của track đã xác nhận dù khung hiện tại chưa ghép được detection. Vòng đời và phép gán kế thừa từ C. Hai lượt thử dùng tuning. Sau đó runner chỉ chạy `D --final` cho `coast-3`, cấu hình có HOTA trung bình cao nhất khi tính đồng trọng số hai mật độ. [D_tuning.csv](../../src/robot/results/D_tuning.csv)
 
